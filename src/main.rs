@@ -4,7 +4,7 @@ use clap::Parser;
 use cli::{Cli, DetectionMethods};
 use linguist::{
     detect_language_by_extension, detect_language_by_filename, detect_language_by_modeline,
-    disambiguate, is_vendored,
+    detect_language_by_shebang, disambiguate, is_vendored,
 };
 use std::process;
 
@@ -101,6 +101,23 @@ fn process_file(
                     Ok(_) => {} // No matches, that's ok
                     Err(e) => eprintln!(
                         "Warning: Error detecting by modeline for {}: {}",
+                        filepath, e
+                    ),
+                }
+                match detect_language_by_shebang(&content) {
+                    Ok(languages) if !languages.is_empty() => {
+                        found_any = true;
+                        let names: Vec<&str> = languages.iter().map(|l| l.name).collect();
+                        println!(
+                            "{}: {} (by shebang) {}",
+                            filepath,
+                            names.join(", "),
+                            vendored_status
+                        );
+                    }
+                    Ok(_) => {} // No matches, that's ok
+                    Err(e) => eprintln!(
+                        "Warning: Error detecting by shebang for {}: {}",
                         filepath, e
                     ),
                 }

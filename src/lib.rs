@@ -5,6 +5,7 @@
 //! - File extension matching
 //! - Exact filename matching
 //! - Vim and Emacs modeline detection
+//! - Interpreter detection from a `#!` shebang line
 //! - Content-based heuristic disambiguation
 //! - Vendored file detection
 //!
@@ -19,10 +20,13 @@ pub mod error;
 pub(crate) mod indexed;
 pub mod utils;
 
+mod shebang;
+
 use linguist_types::{HeuristicRule, Language};
 use std::path::Path;
 
 pub use error::{LinguistError, Result};
+pub use shebang::{detect_language_by_shebang, shebang_interpreter};
 
 /// Represents a detected programming language.
 ///
@@ -43,8 +47,10 @@ pub struct DetectedLanguage {
 ///
 /// 1. **Modeline** (needs content): an explicit `vim: ft=…` or `-*- mode: … -*-` wins outright.
 /// 2. **Filename**: exact names such as `Makefile` or `.gitignore`.
-/// 3. **Extension**: narrows the filename candidates, if there were any.
-/// 4. **Heuristics** (needs content): disambiguates when candidates remain ambiguous.
+/// 3. **Shebang** (needs content): the interpreter in a `#!` line, such as
+///    `#!/usr/bin/env python3`, narrows the filename candidates, if there were any.
+/// 4. **Extension**: narrows the remaining candidates.
+/// 5. **Heuristics** (needs content): disambiguates when candidates remain ambiguous.
 ///
 /// Detection stops as soon as a single language remains. A step that finds nothing leaves
 /// the candidates from earlier steps in place.
@@ -85,6 +91,10 @@ pub struct DetectedLanguage {
 /// // A modeline overrides the extension
 /// let langs = detect_language("notes.txt", Some("# vim: ft=ruby\n"))?;
 /// assert_eq!(langs[0].name, "Ruby");
+///
+/// // A shebang identifies a script without an extension
+/// let langs = detect_language("bin/deploy", Some("#!/usr/bin/env bash\nset -e\n"))?;
+/// assert_eq!(langs[0].name, "Shell");
 /// # Ok::<(), linguist::LinguistError>(())
 /// ```
 pub fn detect_language<P: AsRef<Path>>(
@@ -101,6 +111,14 @@ pub fn detect_language<P: AsRef<Path>>(
     }
 
     let candidates = detect_language_by_filename(path)?;
+    if candidates.len() == 1 {
+        return Ok(candidates);
+    }
+
+    let candidates = match file_contents {
+        Some(content) => narrow_candidates(candidates, detect_language_by_shebang(content)?),
+        None => candidates,
+    };
     if candidates.len() == 1 {
         return Ok(candidates);
     }

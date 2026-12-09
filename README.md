@@ -9,6 +9,7 @@ A Rust library for programming language detection, inspired by [GitHub Linguist]
 - Detect languages by exact filename match (e.g., `Makefile`, `Dockerfile`)
 - Detect languages by file extension (e.g., `.rs`, `.py`, `.js`)
 - Detect languages from Vim and Emacs modelines (e.g., `vim: ft=ruby`, `-*- mode: ruby -*-`)
+- Detect languages from a shebang's interpreter (e.g., `#!/usr/bin/env python3`)
 - Disambiguate between multiple languages using content heuristics
 - Identify vendored/third-party files
 
@@ -16,7 +17,7 @@ A Rust library for programming language detection, inspired by [GitHub Linguist]
 
 ### Detect a File's Language
 
-`detect_language` runs modeline, filename, extension and heuristic detection in turn,
+`detect_language` runs modeline, filename, shebang, extension and heuristic detection in turn,
 stopping as soon as one language remains. It returns one language when detection is
 conclusive, several candidates when the file is still ambiguous, and none when it's unknown.
 
@@ -70,6 +71,16 @@ use linguist::detect_language_by_modeline;
 
 let languages = detect_language_by_modeline("# -*- mode: ruby -*-\nputs 'Hello'\n")?;
 assert_eq!(languages[0].name, "Ruby");
+```
+
+### Detect by Shebang
+
+```rust
+use linguist::{detect_language_by_shebang, shebang_interpreter};
+
+assert_eq!(shebang_interpreter("#!/usr/bin/env -S python3 -u\n").as_deref(), Some("python3"));
+let languages = detect_language_by_shebang("#!/usr/bin/env python3\nprint('hi')\n")?;
+assert_eq!(languages[0].name, "Python");
 ```
 
 ### Check if Vendored
