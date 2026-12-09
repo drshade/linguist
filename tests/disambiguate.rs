@@ -347,4 +347,11 @@ namespace MyApp.Business
 }"#;
         assert_disambiguates("test.cs", content, "C#");
     }
+
+    #[test]
+    fn extension_case_is_ignored() {
+        // Upstream's `Heuristics#matches?` lowercases the filename.
+        let cpp_content = "#include <iostream>\nint main() { std::cout << 1; }\n";
+        assert_disambiguates("TEST.H", cpp_content, "C++");
+    }
 }

@@ -82,9 +82,9 @@ mod test_detection_by_extension {
     }
 
     #[test]
-    fn case_sensitive() {
-        // Extensions are case-sensitive
-        assert_detects_none("file.RS");
+    fn case_insensitive() {
+        // As in upstream Linguist, extensions match whatever their case
+        assert_detects("file.RS", "Rust");
     }
 
     #[test]
@@ -150,5 +150,22 @@ mod test_detection_by_extension {
                 .contains(&".py".to_string())
         );
         assert!(detected.definition.color.is_some());
+    }
+
+    #[test]
+    fn extension_case_is_ignored() {
+        // Upstream's `Language.find_by_extension` lowercases the filename and its index.
+        assert_detects_only("SCRIPT.PY", "Python");
+        assert_detects_only("Cinc.Dockerfile", "Dockerfile");
+    }
+
+    #[test]
+    fn mixed_case_extensions_in_languages_yml_match_any_case() {
+        // languages.yml lists `.PcbDoc`, `.tmTheme` and `.JSON-tmLanguage`; all are indexed
+        // lowercased, so every spelling matches.
+        assert_detects_only("board.PcbDoc", "Altium Designer");
+        assert_detects_only("board.pcbdoc", "Altium Designer");
+        assert_detects_only("dark.TMTHEME", "XML Property List");
+        assert_detects_only("x.json-tmlanguage", "JSON");
     }
 }
