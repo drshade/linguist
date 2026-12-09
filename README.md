@@ -13,6 +13,7 @@ A Rust library for programming language detection, inspired by [GitHub Linguist]
 - Disambiguate between multiple languages using content heuristics
 - Identify vendored/third-party files
 - Tell binary content from text, by git's rule
+- Identify generated files (lock files, minified code, generator output), as upstream does
 
 ## Usage
 
@@ -104,6 +105,19 @@ use linguist::{detect_language, is_binary};
 let bytes = std::fs::read("assets/logo.png")?;
 let content = if is_binary(&bytes) { None } else { std::str::from_utf8(&bytes).ok() };
 let languages = detect_language("assets/logo.png", content)?;
+```
+
+### Check if Generated
+
+Path rules (lock files, `node_modules/`, `*.designer.cs`, …) need no content; content rules
+(minified code, `// Code generated … DO NOT EDIT`, protobuf headers, …) apply when it is given.
+
+```rust
+use linguist::is_generated;
+
+assert!(is_generated("Cargo.lock", None)?);
+let content = std::fs::read_to_string("api/client.go")?;
+let generated = is_generated("api/client.go", Some(&content))?;
 ```
 
 ## Command-line tool
