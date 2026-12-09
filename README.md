@@ -13,6 +13,7 @@ A Rust library for programming language detection, inspired by [GitHub Linguist]
 - Disambiguate between multiple languages using content heuristics
 - Identify vendored/third-party files
 - Tell binary content from text, by git's rule
+- Identify documentation (`README`, `LICENSE`, `docs/`, …) as upstream excludes it from statistics
 
 ## Usage
 
@@ -106,6 +107,16 @@ let content = if is_binary(&bytes) { None } else { std::str::from_utf8(&bytes).o
 let languages = detect_language("assets/logo.png", content)?;
 ```
 
+### Check if Documentation
+
+```rust
+use linguist::is_documentation;
+
+assert!(is_documentation("docs/guide.md")?);
+assert!(is_documentation("crates/foo/README.md")?);
+assert!(!is_documentation("src/main.rs")?);
+```
+
 ## Command-line tool
 
 Install the `linguist` executable with `cargo install linguist-cli`. From a checkout,
@@ -156,7 +167,7 @@ within the same snapshot. The public metadata types no longer derive Serde trait
 
 Special thanks to [@vcfxb](https://github.com/vcfxb) for graciously donating the crates.io name "linguist" to this project!
 
-This project is inspired by and uses language definitions from [GitHub Linguist](https://github.com/github/linguist), maintained by GitHub and its contributors. The language definitions (`definitions/languages.yml`, `definitions/heuristics.yml`, `definitions/vendor.yml`) are derived from this project.
+This project is inspired by and uses language definitions from [GitHub Linguist](https://github.com/github/linguist), maintained by GitHub and its contributors. The language definitions and data files in `definitions/` (`languages.yml`, `heuristics.yml`, `vendor.yml` and the others fetched by `definitions/pull-new.sh`) are derived from this project.
 
 ## Contributing
 
