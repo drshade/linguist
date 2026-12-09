@@ -11,6 +11,7 @@ A Rust library for programming language detection, inspired by [GitHub Linguist]
 - Detect languages from Vim and Emacs modelines (e.g., `vim: ft=ruby`, `-*- mode: ruby -*-`)
 - Disambiguate between multiple languages using content heuristics
 - Identify vendored/third-party files
+- Tell binary content from text, by git's rule
 
 ## Usage
 
@@ -79,6 +80,19 @@ use linguist::is_vendored;
 
 assert!(is_vendored("node_modules/react/index.js")?);
 assert!(!is_vendored("src/main.rs")?);
+```
+
+### Check if Binary
+
+`is_binary` applies git's rule (a NUL byte in the first 8000 bytes). Read a file as text
+and pass its content to `detect_language` only when it isn't binary:
+
+```rust
+use linguist::{detect_language, is_binary};
+
+let bytes = std::fs::read("assets/logo.png")?;
+let content = if is_binary(&bytes) { None } else { std::str::from_utf8(&bytes).ok() };
+let languages = detect_language("assets/logo.png", content)?;
 ```
 
 ## Command-line tool
