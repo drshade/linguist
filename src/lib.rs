@@ -14,7 +14,8 @@
 //! linguist; the individual `detect_language_by_*` functions and [`disambiguate`] remain
 //! available for callers that need one strategy on its own.
 //!
-//! All language data is embedded at compile-time for zero-cost lookups.
+//! All language data is compiled into static tables at build time, so the first call in a
+//! process pays no parsing or indexing cost.
 
 pub mod definitions;
 pub mod error;
@@ -24,7 +25,8 @@ pub mod utils;
 mod binary;
 mod shebang;
 
-use linguist_types::{HeuristicRule, Language};
+use definitions::RuleData;
+use linguist_types::Language;
 use std::path::Path;
 
 pub use binary::is_binary;
@@ -141,6 +143,17 @@ pub fn detect_language<P: AsRef<Path>>(
     Ok(candidates)
 }
 
+/// The language at `index` in the static language table.
+fn detected_language(index: u16) -> DetectedLanguage {
+    let (name, definition) = definitions::language(index);
+    DetectedLanguage { name, definition }
+}
+
+/// The languages at these indices in the static language table.
+fn detected_languages(indices: &[u16]) -> Vec<DetectedLanguage> {
+    indices.iter().copied().map(detected_language).collect()
+}
+
 /// Narrows `candidates` to those also in `found`, as upstream's strategies do. An empty
 /// side carries no information, so the other side is returned unchanged.
 fn narrow_candidates(
@@ -205,21 +218,9 @@ pub fn detect_language_by_extension<P: AsRef<Path>>(filepath: P) -> Result<Vec<D
     // ignores case: `Cinc.Dockerfile` has the extension `.dockerfile`.
     let extensions = utils::extract_extensions(&filename_str.to_lowercase());
     for extension in extensions.iter().rev() {
-        if let Some(language_names) = indexed::LANGUAGES_BY_EXTENSION.get(extension) {
-            let matching_languages: Vec<DetectedLanguage> = language_names
-                .iter()
-                .filter_map(|lang_name| {
-                    definitions::LANGUAGES
-                        .get(lang_name)
-                        .map(|lang_def| DetectedLanguage {
-                            name: lang_name.as_str(),
-                            definition: lang_def,
-                        })
-                })
-                .collect();
-            if !matching_languages.is_empty() {
-                return Ok(matching_languages);
-            }
+        let matching_languages = detected_languages(indexed::languages_by_extension(extension));
+        if !matching_languages.is_empty() {
+            return Ok(matching_languages);
         }
     }
 
@@ -258,21 +259,11 @@ pub fn detect_language_by_filename<P: AsRef<Path>>(filepath: P) -> Result<Vec<De
     //
     let filename_str = utils::get_filename_from_path(filepath.as_ref())?;
 
-    // Use the filename index for O(1) lookup
+    // Use the filename index (a binary search over a static table)
     //
-    let mut matching_languages = Vec::new();
-    if let Some(language_names) = indexed::LANGUAGES_BY_FILENAME.get(filename_str) {
-        for lang_name in language_names {
-            if let Some(lang_def) = definitions::LANGUAGES.get(lang_name) {
-                matching_languages.push(DetectedLanguage {
-                    name: lang_name.as_str(),
-                    definition: lang_def,
-                });
-            }
-        }
-    }
-
-    Ok(matching_languages)
+    Ok(detected_languages(indexed::languages_by_filename(
+        filename_str,
+    )))
 }
 
 /// Number of lines searched for a modeline at each end of the file (upstream's `SEARCH_SCOPE`).
@@ -324,7 +315,22 @@ pub fn detect_language_by_modeline(file_contents: &str) -> Result<Vec<DetectedLa
     let footer = &lines[lines.len().saturating_sub(MODELINE_SEARCH_SCOPE)..];
     let haystack = [header, footer].concat().join("\n");
 
-    for regex in indexed::MODELINE_REGEXES.iter() {
+    // Each modeline regex is only compiled (and run) when the text holds the literals it needs
+    let modelines = [
+        (
+            indexed::may_have_emacs_modeline(&haystack),
+            &indexed::EMACS_MODELINE,
+        ),
+        (
+            indexed::may_have_vim_modeline(&haystack),
+            &indexed::VIM_MODELINE,
+        ),
+    ];
+    for regex in modelines
+        .into_iter()
+        .filter(|(possible, _)| *possible)
+        .map(|(_, regex)| &**regex)
+    {
         let captures = regex
             .captures(&haystack)
             .map_err(|e| LinguistError::InvalidRegex {
@@ -337,20 +343,9 @@ pub fn detect_language_by_modeline(file_contents: &str) -> Result<Vec<DetectedLa
 
         // Like upstream's `find_by_alias`, fall back to the part before a comma
         let mode = mode.as_str().to_lowercase();
-        let lang_name = indexed::LANGUAGES_BY_ALIAS
-            .get(&mode)
-            .or_else(|| indexed::LANGUAGES_BY_ALIAS.get(mode.split(',').next()?));
-        return Ok(lang_name
-            .and_then(|name| {
-                definitions::LANGUAGES
-                    .get(name)
-                    .map(|lang_def| DetectedLanguage {
-                        name: name.as_str(),
-                        definition: lang_def,
-                    })
-            })
-            .into_iter()
-            .collect());
+        let index = indexed::language_by_alias(&mode)
+            .or_else(|| indexed::language_by_alias(mode.split(',').next()?));
+        return Ok(index.map(detected_language).into_iter().collect());
     }
 
     Ok(vec![])
@@ -398,30 +393,21 @@ pub fn disambiguate<P: AsRef<Path>>(
         .strip_prefix('\u{FEFF}')
         .unwrap_or(file_contents);
 
-    // Look up disambiguations using the index for O(1) performance. Upstream's
-    // `Heuristics#matches?` lowercases the filename, so case is ignored here too.
+    // Look up disambiguations in the static index, ignoring case as upstream does.
     for extension in &utils::extract_extensions(&filename_str.to_lowercase()) {
-        if let Some(disambiguations) = indexed::DISAMBIGUATIONS_BY_EXTENSION.get(extension) {
-            // Try each disambiguation that applies to this extension
-            for disambiguation in disambiguations {
-                // Try each rule in this disambiguation
-                for rule in &disambiguation.rules {
-                    if evaluate_rule(rule, content)?
-                        && let Some(ref lang_names) = rule.language
-                    {
-                        let mut matching_languages = Vec::new();
-                        for lang_name in lang_names {
-                            // If we have a hit - find the language definition by name in the
-                            // LANGUAGES struct
-                            if let Some(lang_def) = definitions::LANGUAGES.get(lang_name) {
-                                matching_languages.push(DetectedLanguage {
-                                    name: lang_name.as_str(),
-                                    definition: lang_def,
-                                });
-                            }
-                        }
-                        return Ok(matching_languages);
-                    }
+        // Try each disambiguation that applies to this extension
+        for disambiguation in indexed::disambiguations_by_extension(extension) {
+            // Try each rule in this disambiguation
+            for rule in disambiguation.rules {
+                if evaluate_rule(rule, content)?
+                    && let Some(lang_names) = rule.language
+                {
+                    // A hit: return the rule's languages that languages.yml defines
+                    return Ok(lang_names
+                        .iter()
+                        .filter_map(|name| definitions::language_index(name))
+                        .map(detected_language)
+                        .collect());
                 }
             }
         }
@@ -434,10 +420,10 @@ pub fn disambiguate<P: AsRef<Path>>(
 
 /// Helper function to evaluate a single heuristic rule against file contents
 ///
-fn evaluate_rule(rule: &HeuristicRule, file_contents: &str) -> Result<bool> {
+fn evaluate_rule(rule: &RuleData, file_contents: &str) -> Result<bool> {
     // If there's an 'and' clause, all sub-rules must match
     //
-    if let Some(ref and_rules) = rule.and {
+    if let Some(and_rules) = rule.and {
         for sub_rule in and_rules {
             if !evaluate_rule(sub_rule, file_contents)? {
                 return Ok(false);
@@ -448,31 +434,33 @@ fn evaluate_rule(rule: &HeuristicRule, file_contents: &str) -> Result<bool> {
 
     // Check named_pattern first
     //
-    if let Some(ref named_pattern) = rule.named_pattern {
-        match definitions::HEURISTICS.named_patterns.get(named_pattern) {
-            Some(pattern) => {
-                if !utils::matches_pattern(pattern, file_contents)? {
+    if let Some(named_pattern) = rule.named_pattern {
+        match indexed::named_pattern(named_pattern) {
+            Some(patterns) => {
+                if !utils::matches_pattern_indices(patterns, file_contents)? {
                     return Ok(false);
                 }
             }
             None => {
-                return Err(LinguistError::MissingNamedPattern(named_pattern.clone()));
+                return Err(LinguistError::MissingNamedPattern(
+                    named_pattern.to_string(),
+                ));
             }
         }
     }
 
     // Check positive pattern
     //
-    if let Some(ref pattern) = rule.pattern
-        && !utils::matches_pattern(pattern, file_contents)?
+    if let Some(patterns) = rule.pattern
+        && !utils::matches_pattern_indices(patterns, file_contents)?
     {
         return Ok(false);
     }
 
     // Check negative pattern
     //
-    if let Some(ref neg_pattern) = rule.negative_pattern
-        && utils::matches_pattern(neg_pattern, file_contents)?
+    if let Some(neg_patterns) = rule.negative_pattern
+        && utils::matches_pattern_indices(neg_patterns, file_contents)?
     {
         return Ok(false);
     }
@@ -512,9 +500,8 @@ pub fn is_vendored<P: AsRef<Path>>(filepath: P) -> Result<bool> {
         .to_str()
         .ok_or_else(|| LinguistError::InvalidPath(format!("{path:?}")))?;
 
-    // Check if the path matches any precompiled vendor pattern
+    // Check if the path matches any vendor pattern (each compiled on first use, and only
+    // tried when the path contains one of the literals a match requires)
     //
-    Ok(indexed::VENDOR_PATTERNS
-        .iter()
-        .any(|regex| regex.is_match(path_str).unwrap_or(false)))
+    Ok(indexed::matches_vendor_pattern(path_str))
 }

@@ -1,7 +1,7 @@
 //! Interpreter detection from a `#!` line, ported from upstream's `lib/linguist/shebang.rb`.
 
 use crate::error::Result;
-use crate::{DetectedLanguage, definitions, indexed};
+use crate::{DetectedLanguage, detected_languages, indexed};
 use fancy_regex::Regex;
 use std::sync::LazyLock;
 
@@ -190,18 +190,7 @@ pub fn detect_language_by_shebang(file_contents: &str) -> Result<Vec<DetectedLan
     let Some(interpreter) = shebang_interpreter(file_contents) else {
         return Ok(vec![]);
     };
-    let Some(language_names) = indexed::LANGUAGES_BY_INTERPRETER.get(&interpreter) else {
-        return Ok(vec![]);
-    };
-    Ok(language_names
-        .iter()
-        .filter_map(|name| {
-            definitions::LANGUAGES
-                .get(name)
-                .map(|definition| DetectedLanguage {
-                    name: name.as_str(),
-                    definition,
-                })
-        })
-        .collect())
+    Ok(detected_languages(indexed::languages_by_interpreter(
+        &interpreter,
+    )))
 }
