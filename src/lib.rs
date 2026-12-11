@@ -8,6 +8,7 @@
 //! - Interpreter detection from a `#!` shebang line
 //! - Content-based heuristic disambiguation
 //! - Vendored file detection
+//! - Binary content detection ([`is_binary`], git's rule)
 //!
 //! [`detect_language`] combines these into a single answer, in the same order as upstream
 //! linguist; the individual `detect_language_by_*` functions and [`disambiguate`] remain
@@ -20,11 +21,13 @@ pub mod error;
 pub(crate) mod indexed;
 pub mod utils;
 
+mod binary;
 mod shebang;
 
 use linguist_types::{HeuristicRule, Language};
 use std::path::Path;
 
+pub use binary::is_binary;
 pub use error::{LinguistError, Result};
 pub use shebang::{detect_language_by_shebang, shebang_interpreter};
 
@@ -198,8 +201,9 @@ pub fn detect_language_by_extension<P: AsRef<Path>>(filepath: P) -> Result<Vec<D
     // returning as soon as any extension has matches. This ensures compound
     // extensions like `.antlers.html` take precedence over their simpler suffix
     // `.html`, preventing the more specific language from being lost during
-    // subsequent disambiguation.
-    let extensions = utils::extract_extensions(filename_str);
+    // subsequent disambiguation. Like upstream's `Language.find_by_extension`, matching
+    // ignores case: `Cinc.Dockerfile` has the extension `.dockerfile`.
+    let extensions = utils::extract_extensions(&filename_str.to_lowercase());
     for extension in extensions.iter().rev() {
         if let Some(language_names) = indexed::LANGUAGES_BY_EXTENSION.get(extension) {
             let matching_languages: Vec<DetectedLanguage> = language_names
@@ -394,8 +398,9 @@ pub fn disambiguate<P: AsRef<Path>>(
         .strip_prefix('\u{FEFF}')
         .unwrap_or(file_contents);
 
-    // Look up disambiguations using the index for O(1) performance
-    for extension in &utils::extract_extensions(filename_str) {
+    // Look up disambiguations using the index for O(1) performance. Upstream's
+    // `Heuristics#matches?` lowercases the filename, so case is ignored here too.
+    for extension in &utils::extract_extensions(&filename_str.to_lowercase()) {
         if let Some(disambiguations) = indexed::DISAMBIGUATIONS_BY_EXTENSION.get(extension) {
             // Try each disambiguation that applies to this extension
             for disambiguation in disambiguations {

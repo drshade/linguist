@@ -42,8 +42,9 @@ pub static LANGUAGES_BY_EXTENSION: LazyLock<HashMap<Extension, BTreeSet<Language
         for (lang_name, lang_def) in definitions::LANGUAGES.iter() {
             if let Some(ref extensions) = lang_def.extensions {
                 for extension in extensions {
+                    // Upstream indexes extensions lowercased (`Language.create`).
                     index
-                        .entry(extension.clone())
+                        .entry(extension.to_lowercase())
                         .or_insert_with(BTreeSet::new)
                         .insert(lang_name.clone());
                 }
@@ -112,7 +113,7 @@ pub static DISAMBIGUATIONS_BY_EXTENSION: LazyLock<HashMap<Extension, Vec<Disambi
         for disambiguation in &definitions::HEURISTICS.disambiguations {
             for extension in &disambiguation.extensions {
                 index
-                    .entry(extension.clone())
+                    .entry(extension.to_lowercase())
                     .or_insert_with(Vec::new)
                     .push(disambiguation.clone());
             }
