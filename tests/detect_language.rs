@@ -79,6 +79,15 @@ mod test_detect_language {
     }
 
     #[test]
+    fn shebang_with_unicode_env_assignment() {
+        assert_detects_only(
+            "script",
+            Some("#!/usr/bin/env -S LANG=café python3\n"),
+            "Python",
+        );
+    }
+
+    #[test]
     fn shebang_without_extension() {
         assert_detects_only("bin/deploy", Some("#!/usr/bin/env bash\nset -e\n"), "Shell");
         assert_detects_only(

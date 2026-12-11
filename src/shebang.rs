@@ -62,7 +62,8 @@ fn is_env_option(token: &str) -> bool {
 
 /// An `env` variable assignment such as `FOO=bar` (`/\S+=\S+/`).
 fn is_env_assignment(token: &str) -> bool {
-    token.len() >= 3 && token[1..token.len() - 1].contains('=')
+    let bytes = token.as_bytes();
+    bytes.len() >= 3 && bytes[1..bytes.len() - 1].contains(&b'=')
 }
 
 /// The multi-line shell trick `exec ruby "$0" "$@"`, used to run a script with an interpreter
