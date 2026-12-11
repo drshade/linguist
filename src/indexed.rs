@@ -54,6 +54,26 @@ pub static LANGUAGES_BY_EXTENSION: LazyLock<HashMap<Extension, BTreeSet<Language
         index
     });
 
+pub type Interpreter = String;
+
+/// Languages keyed by interpreter (the `interpreters` lists in languages.yml), mirroring
+/// upstream's `Language.find_by_interpreter`.
+pub static LANGUAGES_BY_INTERPRETER: LazyLock<HashMap<Interpreter, BTreeSet<LanguageName>>> =
+    LazyLock::new(|| {
+        let mut index = HashMap::new();
+
+        for (lang_name, lang_def) in definitions::LANGUAGES.iter() {
+            for interpreter in lang_def.interpreters.iter().flatten() {
+                index
+                    .entry(interpreter.clone())
+                    .or_insert_with(BTreeSet::new)
+                    .insert(lang_name.clone());
+            }
+        }
+
+        index
+    });
+
 pub type Alias = String;
 
 /// Languages keyed by lowercased alias, mirroring upstream's `Language.find_by_alias`: each

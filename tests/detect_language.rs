@@ -79,6 +79,52 @@ mod test_detect_language {
     }
 
     #[test]
+    fn shebang_with_unicode_env_assignment() {
+        assert_detects_only(
+            "script",
+            Some("#!/usr/bin/env -S LANG=café python3\n"),
+            "Python",
+        );
+    }
+
+    #[test]
+    fn shebang_without_extension() {
+        assert_detects_only("bin/deploy", Some("#!/usr/bin/env bash\nset -e\n"), "Shell");
+        assert_detects_only(
+            "script",
+            Some("#!/usr/bin/env python3\nprint(1)\n"),
+            "Python",
+        );
+        assert!(detected_names("bin/deploy", None).is_empty());
+    }
+
+    #[test]
+    fn shebang_beats_extension() {
+        // Upstream runs the shebang strategy before the extension strategy
+        assert_detects_only(
+            "tool.rb",
+            Some("#!/usr/bin/env python\nprint(1)\n"),
+            "Python",
+        );
+    }
+
+    #[test]
+    fn filename_beats_shebang() {
+        assert_detects_only("Makefile", Some("#!/usr/bin/make -f\nall:\n"), "Makefile");
+    }
+
+    #[test]
+    fn shebang_narrows_ambiguous_extension() {
+        // `.pl` is Perl, Prolog or Raku; the interpreter settles it before heuristics run
+        assert_detects_only("script.pl", Some("#!/usr/bin/perl\nprint 1;\n"), "Perl");
+        assert_detects_only(
+            "query.pl",
+            Some("#!/usr/bin/env swipl\n:- initialization(main).\n"),
+            "Prolog",
+        );
+    }
+
+    #[test]
     fn unknown_file() {
         assert!(detected_names("mystery.zzzunknown", Some("???\n")).is_empty());
         assert!(detected_names("mystery", None).is_empty());
