@@ -50,7 +50,7 @@ A genuine bug looks different: a sample whose folder name is unchanged upstream 
 `.github/workflows/ci.yml` runs on PRs, pushes to main, and `workflow_dispatch` (used by the sync workflow, see above):
 
 - `cargo fmt --check`, clippy (deny warnings) and `cargo test` in **both** feature configurations — default (library only) and `--features cli` (the binary is gated behind the `cli` feature; `cargo install linguist` and `cargo run` need `--features cli`).
-- An MSRV job that checks the crate on the toolchain declared as `rust-version` in `Cargo.toml` (read dynamically, so bumping the manifest is the only step). Note the MSRV is set by *syntax the code uses* (currently let-chains → 1.88), not just the edition.
+- The MSRV job reads `rust-version` from the root `Cargo.toml`. The `serde-saphyr` build dependency requires Rust 1.89.
 
 Dependabot (`.github/dependabot.yml`) opens weekly PRs for cargo and GitHub Actions updates.
 
