@@ -14,6 +14,7 @@ A Rust library for programming language detection, inspired by [GitHub Linguist]
 - Identify vendored/third-party files
 - Tell binary content from text, by git's rule
 - Upstream's list of popular languages, for pickers and summaries
+- Identify documentation (`README`, `LICENSE`, `docs/`, …) as upstream excludes it from statistics
 
 ## Usage
 
@@ -117,6 +118,16 @@ use linguist::{is_popular, popular_languages};
 assert!(is_popular("Rust"));
 let names: Vec<&str> = popular_languages().iter().map(|lang| lang.name).collect();
 assert_eq!(names[0], "C");
+```
+
+### Check if Documentation
+
+```rust
+use linguist::is_documentation;
+
+assert!(is_documentation("docs/guide.md")?);
+assert!(is_documentation("crates/foo/README.md")?);
+assert!(!is_documentation("src/main.rs")?);
 ```
 
 ## Command-line tool

@@ -47,7 +47,7 @@ pub struct HeuristicRule {
     pub and: Option<&'static [HeuristicRule]>,
 }
 
-pub use crate::tables::{HEURISTICS, LANGUAGES, PATTERNS, VENDOR};
+pub use crate::tables::{DOCUMENTATION, HEURISTICS, LANGUAGES, PATTERNS, VENDOR};
 
 /// Looks up a canonical, case-sensitive language name.
 pub fn language(name: &str) -> Option<&'static Language> {
