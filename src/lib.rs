@@ -8,6 +8,7 @@
 //! - Content-based heuristic disambiguation
 //! - Vendored file detection
 //! - Binary content detection ([`is_binary`], git's rule)
+//! - Upstream's list of popular languages ([`is_popular`], [`popular_languages`])
 //! - Linguist overrides from `.gitattributes` ([`GitAttributes`])
 //!
 //! [`detect_language`] combines these into a single answer, in the same order as upstream
@@ -23,6 +24,7 @@ pub mod utils;
 
 mod binary;
 mod gitattributes;
+mod popular;
 mod shebang;
 mod tables;
 
@@ -32,6 +34,7 @@ use std::path::Path;
 pub use binary::{BINARY_SCAN_LENGTH, is_binary};
 pub use error::{LinguistError, Result};
 pub use gitattributes::{GitAttributes, LinguistAttributes};
+pub use popular::{is_popular, popular_languages};
 pub use shebang::{detect_language_by_shebang, shebang_interpreter};
 
 /// Represents a detected programming language.
