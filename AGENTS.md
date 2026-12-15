@@ -27,8 +27,8 @@ cargo test --workspace       # library, CLI and generator
 
 ## Vendored files — do not hand-edit
 
-`definitions/languages.yml`, `heuristics.yml`, `vendor.yml`, and
-`UPSTREAM_COMMIT` are verbatim snapshots of a single upstream commit,
+`definitions/*.yml` (`languages.yml`, `heuristics.yml`, `vendor.yml` and the
+other data files) and `UPSTREAM_COMMIT` are verbatim snapshots of a single upstream commit,
 refreshed by `definitions/pull-new.sh` (run weekly by the sync workflow).
 Hand edits will be silently overwritten by the next sync.
 

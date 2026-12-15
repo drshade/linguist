@@ -13,6 +13,7 @@ A Rust library for programming language detection, inspired by [GitHub Linguist]
 - Disambiguate between multiple languages using content heuristics
 - Identify vendored/third-party files
 - Tell binary content from text, by git's rule
+- Upstream's list of popular languages, for pickers and summaries
 - Identify generated files (lock files, minified code, generator output), as upstream does
 
 ## Usage
@@ -107,6 +108,18 @@ let content = if is_binary(&bytes) { None } else { std::str::from_utf8(&bytes).o
 let languages = detect_language("assets/logo.png", content)?;
 ```
 
+### Popular Languages
+
+`popular.yml` lists the languages GitHub shows first in its pickers. It doesn't affect detection.
+
+```rust
+use linguist::{is_popular, popular_languages};
+
+assert!(is_popular("Rust"));
+let names: Vec<&str> = popular_languages().iter().map(|lang| lang.name).collect();
+assert_eq!(names[0], "C");
+```
+
 ### Check if Generated
 
 Path rules (lock files, `node_modules/`, `*.designer.cs`, …) need no content; content rules
@@ -170,7 +183,7 @@ within the same snapshot. The public metadata types no longer derive Serde trait
 
 Special thanks to [@vcfxb](https://github.com/vcfxb) for graciously donating the crates.io name "linguist" to this project!
 
-This project is inspired by and uses language definitions from [GitHub Linguist](https://github.com/github/linguist), maintained by GitHub and its contributors. The language definitions (`definitions/languages.yml`, `definitions/heuristics.yml`, `definitions/vendor.yml`) are derived from this project.
+This project is inspired by and uses language definitions from [GitHub Linguist](https://github.com/github/linguist), maintained by GitHub and its contributors. The language definitions and data files in `definitions/` (`languages.yml`, `heuristics.yml`, `vendor.yml` and the others fetched by `definitions/pull-new.sh`) are derived from this project.
 
 ## Contributing
 
