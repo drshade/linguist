@@ -172,7 +172,7 @@ jobs:
             .head.ref == env.GITHUB_REF_NAME and .head.sha == env.GITHUB_SHA'
           gh api "$repo/compare/main...$GITHUB_SHA" | jq -e '
             ["definitions/languages.yml", "definitions/heuristics.yml", "definitions/vendor.yml",
-             "definitions/documentation.yml"] as $yaml |
+             "definitions/popular.yml", "definitions/documentation.yml"] as $yaml |
             ["Cargo.toml", "Cargo.lock", "src/generated.rs", "definitions/UPSTREAM_COMMIT"] as $other |
             [.files[].filename] as $paths |
             .status == "ahead" and .ahead_by == 1 and

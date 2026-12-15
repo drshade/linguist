@@ -25,5 +25,6 @@ curl -fsSL "$RAW/documentation.yml" -o documentation.yml
 curl -fsSL "$RAW/languages.yml" -o languages.yml
 curl -fsSL "$RAW/heuristics.yml" -o heuristics.yml
 curl -fsSL "$RAW/vendor.yml" -o vendor.yml
+curl -fsSL "$RAW/popular.yml" -o popular.yml
 
 echo "$SHA" > UPSTREAM_COMMIT

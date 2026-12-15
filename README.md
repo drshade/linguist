@@ -13,6 +13,7 @@ A Rust library for programming language detection, inspired by [GitHub Linguist]
 - Disambiguate between multiple languages using content heuristics
 - Identify vendored/third-party files
 - Tell binary content from text, by git's rule
+- Upstream's list of popular languages, for pickers and summaries
 - Identify documentation (`README`, `LICENSE`, `docs/`, …) as upstream excludes it from statistics
 
 ## Usage
@@ -105,6 +106,18 @@ use linguist::{detect_language, is_binary};
 let bytes = std::fs::read("assets/logo.png")?;
 let content = if is_binary(&bytes) { None } else { std::str::from_utf8(&bytes).ok() };
 let languages = detect_language("assets/logo.png", content)?;
+```
+
+### Popular Languages
+
+`popular.yml` lists the languages GitHub shows first in its pickers. It doesn't affect detection.
+
+```rust
+use linguist::{is_popular, popular_languages};
+
+assert!(is_popular("Rust"));
+let names: Vec<&str> = popular_languages().iter().map(|lang| lang.name).collect();
+assert_eq!(names[0], "C");
 ```
 
 ### Check if Documentation

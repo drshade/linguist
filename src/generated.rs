@@ -11111,6 +11111,7 @@ pub static VENDOR: &[&str] = &[
     "(^|/)\\.teamcity/",
     "(^|/)xvba_modules/",
 ];
+pub(crate) static POPULAR: &[usize] = &[86, 87, 88, 135, 102, 167, 162, 200, 267, 283, 292, 347, 351, 379, 511, 552, 538, 571, 590, 647, 648, 670, 677, 718, 756];
 pub static DOCUMENTATION: &[&str] = &[
     "^[Dd]ocs?/",
     "(^|/)[Dd]ocumentation/",
