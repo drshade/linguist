@@ -1,0 +1,10 @@
+[package]
+name = "linguist-codegen"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde-saphyr = { version = "3", default-features = false, features = ["deserialize"] }

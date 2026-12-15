@@ -1,5 +1,5 @@
 [workspace]
-members = ["linguist-types"]
+members = ["linguist-codegen"]
 
 [package]
 name = "linguist"
@@ -9,6 +9,7 @@ rust-version = "1.89"
 
 description = "Programming language detection library based on Github Linguist."
 license = "MIT"
+exclude = ["/definitions"]
 repository = "https://github.com/drshade/linguist"
 
 keywords = ["language", "detection", "linguist", "github", "syntax"]
@@ -19,16 +20,8 @@ name = "linguist"
 required-features = ["cli"]
 
 [dependencies]
-linguist-types = { path = "linguist-types", version = "0.1" }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 fancy-regex = "0.21"
 clap = { version = "4", features = ["derive"], optional = true }
 
 [features]
 cli = ["dep:clap"]
-
-[build-dependencies]
-linguist-types = { path = "linguist-types", version = "0.1" }
-serde-saphyr = { version = "3", default-features = false, features = ["deserialize"] }
-serde_json = "1"

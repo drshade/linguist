@@ -9,8 +9,8 @@ mod test_samples {
     fn canonical_language_name(folder_name: &str) -> &str {
         LANGUAGES
             .iter()
-            .find(|(_, language)| language.fs_name.as_deref() == Some(folder_name))
-            .map_or(folder_name, |(name, _)| name.as_str())
+            .find(|language| language.fs_name == Some(folder_name))
+            .map_or(folder_name, |language| language.name)
     }
 
     /// Run the full detection pipeline for a single sample file.

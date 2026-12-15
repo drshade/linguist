@@ -147,7 +147,7 @@ mod test_detection_by_extension {
                 .extensions
                 .as_ref()
                 .unwrap()
-                .contains(&".py".to_string())
+                .contains(&".py")
         );
         assert!(detected.definition.color.is_some());
     }
