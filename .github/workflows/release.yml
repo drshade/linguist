@@ -1,44 +1,61 @@
 name: Release
 
 on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    secrets:
+      CARGO_REGISTRY_TOKEN:
+        required: true
   push:
     tags: ["v*"]
-  # Dispatched on a tag ref by auto-release.yml (tags it pushes don't fire `push` here).
-  # Also lets a release be re-run by hand from the Actions tab: pick the tag as the ref.
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 env:
   CARGO_TERM_COLOR: always
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   publish:
+    if: >-
+      (github.ref == 'refs/heads/main' && inputs.tag != '') ||
+      (github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && !github.event.deleted)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-      # No rust-cache here: the key includes the Cargo.lock hash, which changes on every
-      # version bump, so a release never hits the previous release's cache. Its post-run
-      # cleanup also trips over the target/package/ dir that `cargo publish` leaves behind.
-      - name: Verify tag matches Cargo.toml version
+      - name: Verify tag matches both crate versions
+        shell: bash
         run: |
-          CARGO_VERSION=$(cargo metadata --format-version=1 --no-deps | jq -r '.packages[] | select(.name == "linguist") | .version')
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          if [ "$CARGO_VERSION" != "$TAG_VERSION" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match Cargo.toml version $CARGO_VERSION" >&2
-            exit 1
-          fi
-      - name: Fetch test samples
-        run: bash tests/pull-samples.sh
-      - name: Test
-        run: cargo test --workspace --locked
+          cargo metadata --locked --format-version=1 --no-deps | jq -e --arg tag "$TAG" '
+            [.packages[] | select(.name == "linguist" or .name == "linguist-cli") | "v" + .version]
+            == [$tag, $tag]'
+      - name: Test direct tag releases
+        if: github.ref_type == 'tag'
+        run: |
+          bash tests/pull-samples.sh
+          cargo test --workspace --locked
+      - name: Tag the commit tested by CI
+        if: github.ref == 'refs/heads/main'
+        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Publish to crates.io
         run: cargo publish --locked -p linguist -p linguist-cli
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          generate_release_notes: true
+        run: gh release create "$TAG" --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

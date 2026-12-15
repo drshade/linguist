@@ -6,6 +6,8 @@ on:
     - cron: "0 6 * * 1"
   workflow_dispatch:
 
+concurrency: sync-upstream
+
 permissions:
   contents: write
   pull-requests: write
@@ -16,28 +18,35 @@ env:
 
 jobs:
   sync:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
       - name: Pull upstream definitions
         run: bash definitions/pull-new.sh
       - name: Check for definition changes
         id: diff
-        run: echo "changed=$(git status --porcelain definitions/ | wc -l)" >> "$GITHUB_OUTPUT"
+        run: |
+          files=$(git diff --name-only -- 'definitions/*.yml')
+          if [[ -n "$files" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.diff.outputs.changed == 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.diff.outputs.changed == 'true'
       - name: Regenerate lookup tables
-        if: steps.diff.outputs.changed != '0'
+        if: steps.diff.outputs.changed == 'true'
         run: cargo run --locked -p linguist-codegen
       - name: Fetch matching test samples
-        if: steps.diff.outputs.changed != '0'
+        if: steps.diff.outputs.changed == 'true'
         run: bash tests/pull-samples.sh
       - name: Test against new definitions
-        if: steps.diff.outputs.changed != '0'
+        if: steps.diff.outputs.changed == 'true'
         run: cargo test --workspace --locked
       - name: Bump patch version
         id: bump
-        if: steps.diff.outputs.changed != '0'
+        if: steps.diff.outputs.changed == 'true'
         run: |
           CURRENT=$(cargo metadata --format-version=1 --no-deps | jq -r '.packages[] | select(.name == "linguist") | .version')
           NEW=$(echo "$CURRENT" | awk -F. '{printf "%d.%d.%d", $1, $2, $3 + 1}')
@@ -46,9 +55,16 @@ jobs:
           echo "version=$NEW" >> "$GITHUB_OUTPUT"
       - name: Open pull request
         id: pr
-        if: steps.diff.outputs.changed != '0'
+        if: steps.diff.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@v8
         with:
+          base: main
+          add-paths: |
+            definitions/*.yml
+            definitions/UPSTREAM_COMMIT
+            src/generated.rs
+            Cargo.toml
+            Cargo.lock
           branch: auto/sync-upstream-definitions
           commit-message: "sync: upstream github-linguist definitions (v${{ steps.bump.outputs.version }})"
           title: "sync: upstream github-linguist definitions (v${{ steps.bump.outputs.version }})"
@@ -61,14 +77,14 @@ jobs:
             snapshot in this workflow run (the bump only happens after a green
             test run).
 
-            **Merging this PR releases v${{ steps.bump.outputs.version }}**: once CI
-            passes on main, the Auto-release workflow tags it and publishes to
-            crates.io (see MAINTAINING.md).
+            CI will merge this PR automatically if stable and MSRV checks pass.
+            After checking the merged commit, Release publishes both crates.
       - name: Trigger CI on the PR branch
-        # Events caused by GITHUB_TOKEN don't trigger other workflows, so the PR above gets
-        # no `pull_request` CI run. workflow_dispatch is exempt from that rule, and its
-        # check runs attach to the branch head, so the PR shows them like any other.
         if: steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated'
-        run: gh workflow run ci.yml --ref auto/sync-upstream-definitions
+        run: |
+          gh workflow run ci.yml --ref auto/sync-upstream-definitions \
+            -f sync_pr="$PR" -f sync_sha="$HEAD_SHA"
         env:
           GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.pull-request-number }}
+          HEAD_SHA: ${{ steps.pr.outputs.pull-request-head-sha }}

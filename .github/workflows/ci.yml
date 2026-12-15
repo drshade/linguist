@@ -4,9 +4,22 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Dispatched by sync-upstream.yml on its PR branch: PRs opened with GITHUB_TOKEN
-  # don't fire `pull_request`, but workflow_dispatch is the sanctioned exception.
   workflow_dispatch:
+    inputs:
+      sync_pr:
+        description: Upstream sync PR number (automation only)
+        type: string
+      sync_sha:
+        description: Expected upstream sync commit (automation only)
+        type: string
+
+permissions:
+  contents: read
+
+# Supersede stale PR checks without cancelling main builds or releases.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -15,6 +28,8 @@ jobs:
   test:
     name: Test, clippy, fmt (stable)
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -29,11 +44,24 @@ jobs:
           cargo run --locked -p linguist-codegen
           git diff --exit-code -- src/generated.rs
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Fetch test samples (pinned to definitions/UPSTREAM_COMMIT)
         run: bash tests/pull-samples.sh
       - name: Test workspace
         run: cargo test --workspace --locked
+      - name: Check for an untagged version
+        id: release
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' ||
+           (github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]' && inputs.sync_sha == github.sha))
+        shell: bash
+        run: |
+          version=$(cargo metadata --locked --format-version=1 --no-deps | jq -er '.packages[] | select(.name == "linguist") | .version')
+          existing=$(git ls-remote --tags origin "refs/tags/v$version")
+          if [[ -z "$existing" ]]; then
+            echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          fi
 
   msrv:
     name: MSRV (rust-version in Cargo.toml)
@@ -49,3 +77,118 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Check on MSRV toolchain
         run: cargo check --workspace --all-targets --locked
+
+  dependabot:
+    name: Check Dependabot versions
+    if: >-
+      github.event_name == 'pull_request' && github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.base_ref == 'main' && github.event.pull_request.commits == 1 &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      compatible: ${{ steps.policy.outputs.compatible }}
+    steps:
+      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        id: metadata
+      - name: Check version compatibility
+        id: policy
+        shell: python
+        env:
+          UPDATES: ${{ steps.metadata.outputs.updated-dependencies-json }}
+        run: |
+          import json, os, re
+
+          def version(value):
+              if not re.fullmatch(r"v?[0-9]+[.][0-9]+(?:[.][0-9]+)?", value or ""):
+                  return None
+              parts = value.removeprefix("v").split(".")
+              return tuple(map(int, parts + ["0"] * (3 - len(parts))))
+
+          def compatible(update):
+              if update.get("updateType") not in ("version-update:semver-patch", "version-update:semver-minor"):
+                  return False
+              old = version(update.get("prevVersion"))
+              new = version(update.get("newVersion"))
+              if not old or not new or new <= old or old[0] != new[0]:
+                  return False
+              if update.get("packageEcosystem") == "github_actions":
+                  return True
+              if update.get("packageEcosystem") != "cargo":
+                  return False
+              # Cargo treats 0.x minor bumps and every 0.0.x bump as breaking.
+              return old[0] > 0 or (old[1] > 0 and old[1] == new[1])
+
+          updates = json.loads(os.environ["UPDATES"])
+          if updates and all(map(compatible, updates)):
+              with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                  print("compatible=true", file=output)
+          else:
+              print("Leaving this update for manual review.")
+
+  merge-dependabot:
+    needs: [test, msrv, dependabot]
+    if: needs.dependabot.outputs.compatible == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge the tested dependency update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --match-head-commit "$HEAD_SHA"
+
+  merge-sync:
+    needs: [test, msrv]
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]' &&
+      github.ref == 'refs/heads/auto/sync-upstream-definitions' &&
+      inputs.sync_pr != '' && inputs.sync_sha == github.sha
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - name: Merge the tested sync and check the merged commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.sync_pr }}
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ ]]
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api "$repo/pulls/$PR" | jq -e '
+            .state == "open" and (.draft == false) and .base.ref == "main" and
+            .user.login == "github-actions[bot]" and .head.repo.full_name == env.GITHUB_REPOSITORY and
+            .head.ref == env.GITHUB_REF_NAME and .head.sha == env.GITHUB_SHA'
+          gh api "$repo/compare/main...$GITHUB_SHA" | jq -e '
+            ["definitions/languages.yml", "definitions/heuristics.yml", "definitions/vendor.yml"] as $yaml |
+            ["Cargo.toml", "Cargo.lock", "src/generated.rs", "definitions/UPSTREAM_COMMIT"] as $other |
+            [.files[].filename] as $paths |
+            .status == "ahead" and .ahead_by == 1 and
+            all(.files[]; .status == "modified") and
+            ($paths - $other | length > 0) and ($paths - $other - $yaml == [])'
+          merged=$(gh api --method PUT "$repo/pulls/$PR/merge" -f sha="$GITHUB_SHA" -f merge_method=squash |
+            jq -er 'select(.merged) | .sha')
+          # A merge made with GITHUB_TOKEN does not fire push workflows.
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f sync_sha="$merged"
+
+  release:
+    needs: [test, msrv]
+    if: github.ref == 'refs/heads/main' && needs.test.outputs.tag != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.test.outputs.tag }}
+    secrets:
+      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}

@@ -17,9 +17,11 @@ This crate vendors two sets of files from upstream, pinned to a single upstream 
 
 ## Updating definitions
 
-Normally automated: the **Sync upstream definitions** workflow (`.github/workflows/sync-upstream.yml`) runs weekly (and on manual dispatch), pulls both sources, runs the tests, and opens a PR if the definitions changed. When tests pass, the PR also includes a patch version bump, so merging it leaves main release-ready — publishing is then just tagging (the PR body contains the exact commands). GitHub does not fire `pull_request` workflows for PRs opened with the built-in `GITHUB_TOKEN`, so the sync workflow explicitly dispatches `ci.yml` on its branch afterwards (`workflow_dispatch` is exempt from that rule); the checks then appear on the PR as usual. If they are ever missing, close/reopen the PR or push to its branch.
+**Sync upstream definitions** runs weekly or on manual dispatch. If any of the three YAML files change, it regenerates the tables and tests them against samples from the same commit. A successful run opens or updates a PR with a shared patch bump. If only upstream HEAD moves, the existing pin stays in place.
 
-Dependabot PRs (dependency bumps) carry no version bump — merge them to main and they ride along in whatever release comes next.
+The sync dispatches CI on the PR branch. Once stable and MSRV pass, CI squash-merges the exact bot commit if it is one commit ahead of main and only changes the expected files. If main has moved, rerun **Sync upstream definitions** on main to refresh the PR.
+
+GitHub [holds the bot's pull request workflow for approval and suppresses push runs for bot merges](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow). The approval banner can be ignored. CI explicitly dispatches a second run on main after the merge. Release waits for both checks on the merged commit.
 
 Manually, it is:
 
@@ -53,15 +55,15 @@ A genuine bug looks different: a sample whose folder name is unchanged upstream 
 - CI checks deterministic regeneration, formatting, Clippy and tests across the workspace.
 - The MSRV job reads the library's inherited `rust-version` via Cargo metadata.
 
-Dependabot (`.github/dependabot.yml`) opens weekly PRs for cargo and GitHub Actions updates.
+Dependabot checks Cargo and GitHub Actions weekly. CI verifies the bot commit and squash-merges a single-commit PR after stable and MSRV pass if every update is a compatible patch or minor bump. For [Cargo](https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html), changing the minor version of a 0.x crate or updating a 0.0.x crate needs review. Major updates, prereleases and unknown versions also stay manual. Actions tracked by major tag already follow that major's minor and patch releases.
+
+Dependency updates ship with the next release. They do not bump the workspace version or dispatch a release.
 
 ## Branch protection
 
-`main` is governed by the `protect-main` ruleset (GitHub → Settings → Rules → Rulesets; it lives in repository settings, not in this tree). It requires every change to arrive via a pull request (zero approvals — the maintainer can't approve their own PR), and blocks force-pushes and deletion. There are no bypass actors: the escape hatch is temporarily disabling the ruleset, which is deliberate friction.
+The `protect-main` ruleset requires a PR with zero approvals and blocks force pushes and deletion. Administrators can bypass the ruleset. Prefer PRs so the generated release notes include each change.
 
-Besides keeping history reviewable, the PR requirement is what makes the generated release notes complete: GitHub builds them from merged PRs, so a commit pushed straight to main would never be listed.
-
-Required status checks are **not** enabled yet: they would block the weekly sync PR unless the `workflow_dispatch` trick above reliably produces the CI checks on it. Once that has held up over a few sync runs, add `Test, clippy, fmt (stable)` and `MSRV (rust-version in Cargo.toml)` as required checks to the ruleset.
+Check both stable and MSRV results before merging. The ruleset currently allows a merge without those checks. Automatic releases require both jobs to pass on main.
 
 ## Releasing
 
@@ -75,11 +77,14 @@ version, also check the library requirement in `linguist-cli/Cargo.toml`.
 
 Before merging, test the workspace and verify both packages together with
 `cargo package --locked -p linguist -p linguist-cli`. The registry token must
-allow publishing both crates, including creating the CLI crate on its first release.
+allow updates to both `linguist` and `linguist-cli`.
 
-Once CI passes on main, Auto-release tags the commit if needed and dispatches
-Release. Cargo publishes the library first so the CLI can resolve it. If the
+When the version has no tag, CI calls the Release workflow after both jobs
+pass on main. Release checks both crate versions and tags the tested commit.
+Cargo publishes the library first so the CLI can resolve it. If the
 library published and the CLI failed, verify the registry state and retry only
 the missing package from the release tag. The GitHub Release uses generated notes.
 
-Manual fallback: pushing a `vX.Y.Z` tag by hand still triggers Release directly, and Release can be re-run from the Actions tab by dispatching it with the tag as the ref. If a bad release ships, `cargo yank --version X.Y.Z` withdraws it from new resolutions (yanking never deletes), then bump and merge a fix.
+Pushing a `vX.Y.Z` tag or dispatching Release on a tag runs the workspace tests before publishing. If automatic publishing fails after tagging, check crates.io first. If neither crate was published, run `gh workflow run release.yml --ref vX.Y.Z` for that tag. If both were published and only the GitHub Release is missing, use `gh release create vX.Y.Z --verify-tag --generate-notes`.
+
+If a bad release ships, use `cargo yank --version X.Y.Z` for each affected crate to withdraw it from new resolutions, then bump and merge a fix.

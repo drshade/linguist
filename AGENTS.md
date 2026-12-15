@@ -51,15 +51,15 @@ carry the accountability for them:
 Work to a finished, verified state in the working tree, then report what's
 ready and suggest commit boundaries — and stop there. If you're assisting a
 contributor, the same rule applies in their fork: your human reviews, owns
-the commits, and opens the PR. Exception: the repository's own automation
-(the sync workflow opening its weekly PR) is sanctioned; a human still
-merges it.
+the commits, and opens the PR. Repository automation may merge upstream sync PRs and
+compatible Dependabot updates after the checks in CI pass. This exception
+applies only to those workflows.
 
 ## Workspace and releases
 
 `linguist` and `linguist-cli` share a version. `linguist-codegen` is private.
-Merging a version bump to main *is* a release: once CI passes, the
-Auto-release workflow tags `vX.Y.Z` and the Release workflow publishes to
+Merging a version bump to main *is* a release: once both CI jobs pass, the
+Release workflow tags `vX.Y.Z`, publishes to
 crates.io and creates the GitHub Release. The weekly sync PR already
 includes the patch version bump. Never bump versions or tag on your own
 initiative — the maintainer decides releases. `main` rejects direct pushes:
