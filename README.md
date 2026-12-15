@@ -14,6 +14,7 @@ A Rust library for programming language detection, inspired by [GitHub Linguist]
 - Identify vendored/third-party files
 - Tell binary content from text, by git's rule
 - Upstream's list of popular languages, for pickers and summaries
+- Read linguist overrides from `.gitattributes` (`linguist-language`, `linguist-vendored`, …)
 
 ## Usage
 
@@ -117,6 +118,23 @@ use linguist::{is_popular, popular_languages};
 assert!(is_popular("Rust"));
 let names: Vec<&str> = popular_languages().iter().map(|lang| lang.name).collect();
 assert_eq!(names[0], "C");
+```
+
+### Read `.gitattributes` Overrides
+
+Repositories override detection with `linguist-language`, `linguist-vendored`, `linguist-generated`,
+`linguist-documentation` and `linguist-detectable` in `.gitattributes`. `GitAttributes` evaluates
+them with git's pattern rules through [`gix-attributes`](https://crates.io/crates/gix-attributes),
+including macros defined in the root file; a `None` field means "not overridden, use detection".
+
+```rust
+use linguist::GitAttributes;
+
+let mut attributes = GitAttributes::parse(&std::fs::read_to_string(".gitattributes")?, "");
+attributes.add("*.inc linguist-language=PHP\n", "web"); // web/.gitattributes
+
+let attrs = attributes.for_path("web/header.inc")?;
+assert_eq!(attrs.detected_language().unwrap().name, "PHP");
 ```
 
 ## Command-line tool

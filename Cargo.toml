@@ -23,3 +23,6 @@ categories = ["development-tools", "parsing", "text-processing"]
 
 [dependencies]
 fancy-regex = "0.21"
+# gix-attributes 0.38 and gix-glob 0.30 need Rust 1.95; stay on these while rust-version is 1.89.
+gix-attributes = "0.37"
+gix-glob = "0.29"
