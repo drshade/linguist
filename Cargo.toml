@@ -1,34 +1,25 @@
 [workspace]
-members = ["linguist-types"]
+members = ["linguist-cli", "linguist-codegen"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT"
+repository = "https://github.com/drshade/linguist"
 
 [package]
 name = "linguist"
-version = "0.1.19"
-edition = "2024"
-rust-version = "1.89"
-
-description = "Programming language detection library based on Github Linguist."
-license = "MIT"
-repository = "https://github.com/drshade/linguist"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Programming language detection library based on GitHub Linguist"
+exclude = ["/definitions"]
 
 keywords = ["language", "detection", "linguist", "github", "syntax"]
 categories = ["development-tools", "parsing", "text-processing"]
 
-[[bin]]
-name = "linguist"
-required-features = ["cli"]
-
 [dependencies]
-linguist-types = { path = "linguist-types", version = "0.1" }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 fancy-regex = "0.21"
-clap = { version = "4", features = ["derive"], optional = true }
-
-[features]
-cli = ["dep:clap"]
-
-[build-dependencies]
-linguist-types = { path = "linguist-types", version = "0.1" }
-serde-saphyr = { version = "3", default-features = false, features = ["deserialize"] }
-serde_json = "1"

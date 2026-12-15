@@ -12,18 +12,18 @@ it determines whether your change even belongs in this repo.
 ```bash
 bash tests/pull-samples.sh   # REQUIRED once per clone, before cargo test
 cargo test                   # library
-cargo test --features cli    # library + binary
+cargo test --workspace       # library, CLI and generator
 ```
 
 - **The samples suite silently self-skips if `tests/samples/` is missing**
   (it's gitignored). A green `cargo test` on a fresh clone proves nothing
   until you have run `tests/pull-samples.sh` — it fetches the fixtures
   matching the commit pinned in `definitions/UPSTREAM_COMMIT`.
-- The binary is feature-gated: `cargo run --features cli -- <files>`.
-  Plain `cargo build`/`cargo run` covers the library only.
-- CI enforces `cargo fmt --check` and `cargo clippy -D warnings` in both
-  feature configurations, plus a build on the MSRV declared as
-  `rust-version` in Cargo.toml. Don't use syntax newer than that toolchain.
+- Run the binary with `cargo run -p linguist-cli -- <paths>`.
+- CI checks formatting, Clippy and tests across the workspace, plus a
+  build on the MSRV declared in the workspace manifest.
+- Regenerate `src/generated.rs` with `cargo run -p linguist-codegen`
+  after pulling definitions or changing the generator.
 
 ## Vendored files — do not hand-edit
 
@@ -57,7 +57,7 @@ merges it.
 
 ## Workspace and releases
 
-Two independently versioned crates: `linguist` (root) and `linguist-types/`.
+`linguist` and `linguist-cli` share a version. `linguist-codegen` is private.
 Merging a version bump to main *is* a release: once CI passes, the
 Auto-release workflow tags `vX.Y.Z` and the Release workflow publishes to
 crates.io and creates the GitHub Release. The weekly sync PR already

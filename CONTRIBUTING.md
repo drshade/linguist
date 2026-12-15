@@ -31,7 +31,7 @@ cargo test
 when `tests/samples/` is absent, so `cargo test` on a fresh clone passes
 without actually testing detection.
 
-The CLI binary is feature-gated: `cargo run --features cli -- <files>`.
+Run the CLI with `cargo run -p linguist-cli -- <paths>`. Regenerate `src/generated.rs` with `cargo run -p linguist-codegen` after changing the generator.
 
 ## Opening a pull request
 
@@ -39,9 +39,8 @@ CI will check all of this, but you'll iterate faster running it locally:
 
 ```bash
 cargo fmt --all --check
-cargo clippy --all-targets -- -D warnings
-cargo clippy --all-targets --features cli -- -D warnings
-cargo test && cargo test --features cli
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 ```
 
 Please also:

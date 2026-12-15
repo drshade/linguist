@@ -1,8 +1,8 @@
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use std::collections::HashMap;
 
 /// Represents the type of a language as defined in languages.yml
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LanguageType {
     Data,
@@ -12,7 +12,7 @@ pub enum LanguageType {
 }
 
 /// Represents a single language definition from languages.yml
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct Language {
     /// Type of language: data, programming, markup, or prose (required)
     #[serde(rename = "type")]
@@ -28,43 +28,43 @@ pub struct Language {
     pub language_id: i64,
 
     /// List of associated file extensions
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub extensions: Option<Vec<String>>,
 
     /// List of associated filenames
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub filenames: Option<Vec<String>>,
 
     /// Additional aliases for the language
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub aliases: Option<Vec<String>>,
 
     /// List of programs that execute the language
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub interpreters: Option<Vec<String>>,
 
     /// CSS color code representing the language (format: "#RRGGBB")
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub color: Option<String>,
 
     /// CodeMirror 5 mode for editing
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub codemirror_mode: Option<String>,
 
     /// MIME media-type used by CodeMirror 5
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub codemirror_mime_type: Option<String>,
 
     /// Name of the parent language (for grouping statistics)
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub group: Option<String>,
 
     /// Filesystem-safe name for the language
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub fs_name: Option<String>,
 
     /// Enable soft line-wrapping
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub wrap: Option<bool>,
 }
 
@@ -124,43 +124,31 @@ where
 }
 
 /// A heuristic rule for disambiguating languages
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct HeuristicRule {
     /// Language(s) to return if this rule matches
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "deserialize_optional_string_or_vec"
-    )]
+    #[serde(default, deserialize_with = "deserialize_optional_string_or_vec")]
     pub language: Option<Vec<String>>,
 
     /// Regex pattern(s) to match (positive)
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "deserialize_optional_string_or_vec"
-    )]
+    #[serde(default, deserialize_with = "deserialize_optional_string_or_vec")]
     pub pattern: Option<Vec<String>>,
 
     /// Regex pattern(s) to match (negative - must NOT match)
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "deserialize_optional_string_or_vec"
-    )]
+    #[serde(default, deserialize_with = "deserialize_optional_string_or_vec")]
     pub negative_pattern: Option<Vec<String>>,
 
     /// Reference to a named pattern
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub named_pattern: Option<String>,
 
     /// Multiple rules that must all match (AND condition)
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub and: Option<Vec<HeuristicRule>>,
 }
 
 /// A disambiguation block for a set of file extensions
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct Disambiguation {
     /// File extensions this block applies to
     pub extensions: Vec<String>,
@@ -170,7 +158,7 @@ pub struct Disambiguation {
 }
 
 /// Root structure for heuristics.yml
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct Heuristics {
     /// List of disambiguation blocks
     pub disambiguations: Vec<Disambiguation>,

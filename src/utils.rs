@@ -1,6 +1,6 @@
 use crate::error::LinguistError;
 pub use crate::error::Result;
-use crate::indexed;
+use crate::{indexed, tables};
 use std::path::Path;
 
 /// Helper function to extract filename from a path.
@@ -86,29 +86,35 @@ pub fn extract_extensions(filename: &str) -> Vec<String> {
 /// ```
 pub fn matches_pattern(patterns: &[String], content: &str) -> Result<bool> {
     for pattern in patterns {
-        // Patterns that come from the bundled heuristics are compiled once and cached (see
-        // `indexed::HEURISTIC_REGEXES`); anything else is compiled on the fly as before.
         let ad_hoc;
-        let regex: &fancy_regex::Regex = match indexed::HEURISTIC_REGEXES.get(pattern.as_str()) {
-            Some(slot) => slot
-                .get_or_init(|| indexed::compile_heuristic_pattern(pattern))
-                .as_ref()
-                .map_err(Clone::clone)?,
-            None => {
+        let regex = match tables::PATTERNS.binary_search(&pattern.as_str()) {
+            Ok(id) => indexed::heuristic_regex(id)?,
+            Err(_) => {
                 ad_hoc = indexed::compile_heuristic_pattern(pattern)?;
                 &ad_hoc
             }
         };
-
-        if regex
-            .is_match(content)
-            .map_err(|e| LinguistError::InvalidRegex {
-                pattern: pattern.clone(),
-                error: e.to_string(),
-            })?
-        {
+        if is_match(regex, pattern, content)? {
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+pub(crate) fn matches_patterns(ids: &[usize], content: &str) -> Result<bool> {
+    for &id in ids {
+        if is_match(indexed::heuristic_regex(id)?, tables::PATTERNS[id], content)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn is_match(regex: &fancy_regex::Regex, pattern: &str, content: &str) -> Result<bool> {
+    regex
+        .is_match(content)
+        .map_err(|e| LinguistError::InvalidRegex {
+            pattern: pattern.to_string(),
+            error: e.to_string(),
+        })
 }

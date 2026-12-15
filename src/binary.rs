@@ -1,7 +1,7 @@
 //! Binary content detection.
 
-/// Number of leading bytes git inspects for a NUL byte (`FIRST_FEW_BYTES` in git's `xdiff-interface.c`).
-const BINARY_SCAN_LENGTH: usize = 8000;
+/// Maximum number of leading bytes inspected by [`is_binary`].
+pub const BINARY_SCAN_LENGTH: usize = 8000;
 
 /// Returns `true` if the first 8,000 bytes of `content` contain a NUL byte.
 ///
