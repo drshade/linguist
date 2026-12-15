@@ -1,5 +1,5 @@
 mod test_samples {
-    use linguist::detect_language;
+    use linguist::{definitions::LANGUAGES, detect_language};
     use std::fs;
     use std::path::Path;
 
@@ -7,11 +7,10 @@ mod test_samples {
     /// Needed for languages whose names contain filesystem-unfriendly characters
     /// and therefore use the `fs_name` field in languages.yml.
     fn canonical_language_name(folder_name: &str) -> &str {
-        match folder_name {
-            "Fstar" => "F*",
-            "ProC" => "Pro*C",
-            other => other,
-        }
+        LANGUAGES
+            .iter()
+            .find(|(_, language)| language.fs_name.as_deref() == Some(folder_name))
+            .map_or(folder_name, |(name, _)| name.as_str())
     }
 
     /// Run the full detection pipeline for a single sample file.

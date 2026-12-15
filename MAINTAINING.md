@@ -41,7 +41,7 @@ When the suite fails after a pull, it is almost always one of these upstream cha
 
 - **Extension recategorised** — e.g. `.service` moved from `desktop` to `INI`. The paired samples pull fixes it (upstream moves the sample file to the new language's folder).
 - **Language renamed** — e.g. `robots.txt` → `Robots Exclusion Rules` (same `language_id`). The paired samples pull fixes it (upstream renames the folder).
-- **New language with a filesystem-unfriendly name** — a language whose name contains characters like `*` declares an `fs_name` in `languages.yml`, and its samples live under that `fs_name`. The samples test can't read `fs_name`, so add a folder→name entry to `canonical_language_name()` in `tests/samples.rs`. Examples already present: `Fstar` → `F*`, `ProC` → `Pro*C`.
+- **Sample folder differs from the language name** — the samples test uses `fs_name` in `languages.yml` to map folders such as `Fstar` to `F*`. Check that the folder matches the upstream `fs_name`.
 
 A genuine bug looks different: a sample whose folder name is unchanged upstream starts detecting as the wrong language. Investigate those against the definition and heuristic logic.
 
