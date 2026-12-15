@@ -25,11 +25,12 @@ Manually, it is:
 
 ```bash
 bash definitions/pull-new.sh
+cargo run --locked -p linguist-codegen
 bash tests/pull-samples.sh
-cargo test
+cargo test --workspace
 ```
 
-Then commit the resulting diffs: `definitions/*.yml`, `definitions/UPSTREAM_COMMIT`, and any `tests/samples.rs` change (see below).
+Commit `src/generated.rs` alongside the changed files in `definitions/`. The unpublished `linguist-codegen` workspace tool reads the three YAML files and emits Rust tables in a stable order. Run it again after changing the generator or the definition schema. CI regenerates the file and checks for differences. Library builds use the checked-in tables directly.
 
 ### If a heuristic regex fails to compile after a pull
 
@@ -49,8 +50,8 @@ A genuine bug looks different: a sample whose folder name is unchanged upstream 
 
 `.github/workflows/ci.yml` runs on PRs, pushes to main, and `workflow_dispatch` (used by the sync workflow, see above):
 
-- `cargo fmt --check`, clippy (deny warnings) and `cargo test` in **both** feature configurations — default (library only) and `--features cli` (the binary is gated behind the `cli` feature; `cargo install linguist` and `cargo run` need `--features cli`).
-- The MSRV job reads `rust-version` from the root `Cargo.toml`. The `serde-saphyr` build dependency requires Rust 1.89.
+- CI checks deterministic regeneration, formatting, Clippy and tests across the workspace.
+- The MSRV job reads the library's inherited `rust-version` via Cargo metadata.
 
 Dependabot (`.github/dependabot.yml`) opens weekly PRs for cargo and GitHub Actions updates.
 
@@ -64,21 +65,21 @@ Required status checks are **not** enabled yet: they would block the weekly sync
 
 ## Releasing
 
-The workspace has two independently-versioned crates:
+The library and CLI inherit `version` from `[workspace.package]` in the root manifest.
+The generator is private. The former `linguist-types` crate is retired.
 
-| Crate | File | Notes |
-|-------|------|-------|
-| `linguist` | `Cargo.toml` (root `[package]`) | the published library; released via git tags |
-| `linguist-types` | `linguist-types/Cargo.toml` | serde types; depended on by the root via `linguist-types = { path = "linguist-types", version = "0.1" }` |
+**Merging a version bump releases both crates.** The weekly sync bumps the shared
+patch version. For a manual release, edit the shared version and run
+`cargo update --workspace` to refresh the lockfile. When changing the minor
+version, also check the library requirement in `linguist-cli/Cargo.toml`.
 
-Releasing `linguist` is driven by the version in the root `Cargo.toml`: **merging a version bump to main is the release**.
+Before merging, test the workspace and verify both packages together with
+`cargo package --locked -p linguist -p linguist-cli`. The registry token must
+allow publishing both crates, including creating the CLI crate on its first release.
 
-1. Bump `version` in the root `Cargo.toml` (a definitions refresh changes detection behaviour but not the public API, so it is normally a **patch** bump — and sync PRs already include this bump, so merging a sync PR is a release). Run `cargo test` so `Cargo.lock` reflects the new version, and land it on main via a PR (main rejects direct pushes — see [Branch protection](#branch-protection)).
-2. When the **CI** workflow passes on main, the **Auto-release** workflow (`.github/workflows/auto-release.yml`) checks whether `v<version>` is already a tag. If not, it tags the commit and dispatches the **Release** workflow on that tag. Pushes that don't bump the version find the tag present and do nothing, so code-only PRs and Dependabot merges never release.
-3. The **Release** workflow (`.github/workflows/release.yml`) verifies the tag matches `Cargo.toml`, runs the tests, publishes to crates.io, and creates a GitHub Release with generated notes.
-
-The Release workflow needs a `CARGO_REGISTRY_TOKEN` repository secret (a crates.io API token with publish scope for `linguist`).
+Once CI passes on main, Auto-release tags the commit if needed and dispatches
+Release. Cargo publishes the library first so the CLI can resolve it. If the
+library published and the CLI failed, verify the registry state and retry only
+the missing package from the release tag. The GitHub Release uses generated notes.
 
 Manual fallback: pushing a `vX.Y.Z` tag by hand still triggers Release directly, and Release can be re-run from the Actions tab by dispatching it with the tag as the ref. If a bad release ships, `cargo yank --version X.Y.Z` withdraws it from new resolutions (yanking never deletes), then bump and merge a fix.
-
-`linguist-types` releases stay manual (they are rare): bump its version, `cargo publish -p linguist-types`, and commit. If it crosses to `0.2.x`, update the root's `version = "0.1"` dep spec too — and publish `linguist-types` **before** tagging a `linguist` release that depends on it.

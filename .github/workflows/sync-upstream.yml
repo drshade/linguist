@@ -26,12 +26,15 @@ jobs:
       - name: Check for definition changes
         id: diff
         run: echo "changed=$(git status --porcelain definitions/ | wc -l)" >> "$GITHUB_OUTPUT"
+      - name: Regenerate lookup tables
+        if: steps.diff.outputs.changed != '0'
+        run: cargo run --locked -p linguist-codegen
       - name: Fetch matching test samples
         if: steps.diff.outputs.changed != '0'
         run: bash tests/pull-samples.sh
       - name: Test against new definitions
         if: steps.diff.outputs.changed != '0'
-        run: cargo test
+        run: cargo test --workspace --locked
       - name: Bump patch version
         id: bump
         if: steps.diff.outputs.changed != '0'

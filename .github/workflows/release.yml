@@ -33,9 +33,9 @@ jobs:
       - name: Fetch test samples
         run: bash tests/pull-samples.sh
       - name: Test
-        run: cargo test --features cli
+        run: cargo test --workspace --locked
       - name: Publish to crates.io
-        run: cargo publish
+        run: cargo publish --locked -p linguist -p linguist-cli
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
       - name: Create GitHub Release

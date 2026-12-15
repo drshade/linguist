@@ -108,12 +108,49 @@ let languages = detect_language("assets/logo.png", content)?;
 
 ## Command-line tool
 
-A small CLI is included behind the optional `cli` feature (so library users don't pull in its dependencies):
+Install the `linguist` executable with `cargo install linguist-cli`. From a checkout,
+run `cargo run -p linguist-cli -- <paths>`.
+
+```console
+$ linguist src/lib.rs
+Rust
+$ linguist --explain src/lib.rs
+Extension     RenderScript, Rust, XML
+Heuristics    Rust
+Result        Rust
+```
+
+With multiple files, each result includes its path. Ambiguous files show every remaining
+candidate. Use `--all` for independent strategy results or select strategies with
+`--by-extension`, `--by-filename` and `--by-content`.
 
 ```bash
-cargo install linguist --features cli
-linguist src/main.rs Makefile script.py
+linguist .                         # language totals by bytes
+linguist --files src               # one result per file
+linguist --include-vendored .      # include third-party code
+linguist --json .                  # totals as a JSON array
+git ls-files | linguist --stdin    # one file path per input line
 ```
+
+Directory scans honor ignore files, skip Git metadata, symlinks, binary files and
+vendored paths, and count each scanned file once in the totals. Shares are percentages
+of scanned bytes. Unresolved files contribute to the Unknown or Ambiguous totals.
+Explicit file arguments bypass directory filters and show `Binary` for binary content.
+For non-UTF-8 text the detector uses the path alone.
+
+`--files` and `--explain` select per-file output for directories. With `--json`,
+file records contain `path`, `languages`, `binary` and optional `steps`.
+Summary records contain `language`, `files`, `bytes` and `share`. Read failures go
+to stderr and set exit status 1. Successfully processed files still appear on stdout.
+
+## Migrating from 0.1
+
+Import `Language` and `LanguageType` from `linguist`. The library bundles generated
+tables, and `DetectedLanguage::definition` borrows a static row. Metadata uses
+`&'static str` and slices in place of owned strings and vectors. Use
+`linguist::definitions::language("Rust")` for exact lookup or iterate over
+`definitions::LANGUAGES`. Heuristic pattern IDs refer to `definitions::PATTERNS`
+within the same snapshot. The public metadata types no longer derive Serde traits.
 
 ## Acknowledgments
 
