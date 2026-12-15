@@ -9,6 +9,7 @@
 //! - Vendored file detection
 //! - Binary content detection ([`is_binary`], git's rule)
 //! - Upstream's list of popular languages ([`is_popular`], [`popular_languages`])
+//! - Generated file detection ([`is_generated`])
 //!
 //! [`detect_language`] combines these into a single answer, in the same order as upstream
 //! linguist; the individual `detect_language_by_*` functions and [`disambiguate`] remain
@@ -22,6 +23,7 @@ pub(crate) mod indexed;
 pub mod utils;
 
 mod binary;
+mod generated_code;
 mod popular;
 mod shebang;
 mod tables;
@@ -31,6 +33,7 @@ use std::path::Path;
 
 pub use binary::{BINARY_SCAN_LENGTH, is_binary};
 pub use error::{LinguistError, Result};
+pub use generated_code::is_generated;
 pub use popular::{is_popular, popular_languages};
 pub use shebang::{detect_language_by_shebang, shebang_interpreter};
 
