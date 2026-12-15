@@ -124,7 +124,8 @@ assert_eq!(names[0], "C");
 
 Repositories override detection with `linguist-language`, `linguist-vendored`, `linguist-generated`,
 `linguist-documentation` and `linguist-detectable` in `.gitattributes`. `GitAttributes` evaluates
-them with git's pattern rules; a `None` field means "not overridden, use detection".
+them with git's pattern rules through [`gix-attributes`](https://crates.io/crates/gix-attributes),
+including macros defined in the root file; a `None` field means "not overridden, use detection".
 
 ```rust
 use linguist::GitAttributes;
