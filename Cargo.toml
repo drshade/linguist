@@ -22,4 +22,4 @@ keywords = ["language", "detection", "linguist", "github", "syntax"]
 categories = ["development-tools", "parsing", "text-processing"]
 
 [dependencies]
-fancy-regex = "0.21"
+fancy-regex = "0.22"
